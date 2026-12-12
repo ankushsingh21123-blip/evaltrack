@@ -74,3 +74,27 @@ def test_csv_export(c):
     assert body.splitlines()[0] == "response_id,criterion,score,note"
     assert "wrong price" in body
     assert c.post("/api/export.csv", json={"rows": []}).status_code == 400
+
+
+def test_adjacent_disagreement_is_not_zero_agreement(c):
+    a = [1, 2, 3, 4, 5] * 10
+    b = [2, 3, 4, 5, 5] * 10
+    d = c.post("/api/agreement", json={"rater_a": a, "rater_b": b}).json
+    assert d["cohens_kappa"] == pytest.approx(0.0, abs=1e-6)
+    assert d["linear_weighted_kappa"] == pytest.approx(0.5, abs=1e-6)
+    assert d["quadratic_weighted_kappa"] == pytest.approx(0.8, abs=1e-6)
+
+
+def test_single_rating_is_rejected(c):
+    assert c.post("/api/agreement", json={"rater_a": [3], "rater_b": [3]}).status_code == 400
+
+
+def test_constant_raters_give_undefined_kappa(c):
+    d = c.post("/api/agreement", json={"rater_a": [3, 3, 3], "rater_b": [3, 3, 3]}).json
+    assert d["percent_agreement"] == 1.0
+    assert d["cohens_kappa"] is None
+    assert "undefined" in d["note"]
+
+
+def test_string_ratings_are_rejected(c):
+    assert c.post("/api/agreement", json={"rater_a": ["1", "2"], "rater_b": ["1", "2"]}).status_code == 400
