@@ -58,21 +58,55 @@ def score_response(payload):
     }, None
 
 
+def _weighted_kappa(a, b, categories, kind):
+    """Weighted Cohen's kappa for ordinal categories.
+
+    kind="linear" weights a one-step disagreement 1 and a two-step 2;
+    kind="quadratic" weights it 1 and 4. Both are 0 for exact agreement.
+    """
+    n = len(a)
+    idx = {c: i for i, c in enumerate(categories)}
+    k = len(categories)
+    if kind == "linear":
+        w = [[abs(i - j) for j in range(k)] for i in range(k)]
+    else:
+        w = [[(i - j) ** 2 for j in range(k)] for i in range(k)]
+    observed = 0.0
+    for x, y in zip(a, b):
+        observed += w[idx[x]][idx[y]]
+    observed /= n
+    pa = [a.count(c) / n for c in categories]
+    pb = [b.count(c) / n for c in categories]
+    expected = 0.0
+    for i in range(k):
+        for j in range(k):
+            expected += w[i][j] * pa[i] * pb[j]
+    if expected <= 0:
+        return None
+    return 1.0 - observed / expected
+
+
 def agreement(a, b):
     if len(a) != len(b) or not a:
         return None, "both raters need the same number of ratings"
     n = len(a)
+    if n < 2:
+        return None, "at least two ratings are needed for agreement"
     observed = sum(1 for x, y in zip(a, b) if x == y) / n
     ca = {k: a.count(k) / n for k in set(a)}
     cb = {k: b.count(k) / n for k in set(b)}
     expected = sum(ca[k] * cb.get(k, 0.0) for k in ca)
-    if expected >= 1:
-        kappa = 1.0 if observed >= 1 else 0.0
-    else:
-        kappa = (observed - expected) / (1 - expected)
+    # Chance agreement of 1 means kappa is 0/0: both raters used one and the
+    # same category for every item. Reporting a number there would be a guess.
+    kappa = None if expected >= 1 else (observed - expected) / (1 - expected)
+    linear = _weighted_kappa(a, b, CATEGORIES, "linear")
+    quadratic = _weighted_kappa(a, b, CATEGORIES, "quadratic")
     return {"n": n, "percent_agreement": round(observed, 4),
             "expected_agreement": round(expected, 4),
-            "cohens_kappa": round(kappa, 4)}, None
+            "cohens_kappa": None if kappa is None else round(kappa, 4),
+            "linear_weighted_kappa": None if linear is None else round(linear, 4),
+            "quadratic_weighted_kappa": None if quadratic is None else round(quadratic, 4),
+            "note": None if kappa is not None else "both raters used a single category for every item, so chance agreement is 1 and kappa is undefined"}, None
 
 
 def variations(prompt, n, seed):
@@ -132,7 +166,7 @@ def create_app():
         a, b = d.get("rater_a"), d.get("rater_b")
         if not isinstance(a, list) or not isinstance(b, list):
             return err("rater_a and rater_b must be lists")
-        if any(str(x) not in CATEGORIES for x in a + b):
+        if any(not isinstance(x, int) or isinstance(x, bool) or not 1 <= x <= 5 for x in a + b):
             return err("ratings must be whole numbers from 1 to 5")
         out, problem = agreement([str(x) for x in a], [str(x) for x in b])
         if problem:
