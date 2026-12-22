@@ -35,6 +35,8 @@ def score_response(payload):
         w = c.get("weight", 1)
         if not name or len(name) > 40:
             return None, "criterion name is required (max 40 chars)"
+        if any(item["name"] == name for item in clean):
+            return None, "criterion names must be unique"
         if not _num(w) or w <= 0:
             return None, "criterion weight must be a number > 0"
         if name not in ratings:
@@ -144,6 +146,11 @@ def create_app():
 
     def err(m, code=400):
         return jsonify({"error": m}), code
+
+    @app.before_request
+    def validate_body():
+        if request.method == "POST" and not isinstance(request.get_json(silent=True), dict):
+            return err("expected a JSON object")
 
     @app.get("/")
     def index():

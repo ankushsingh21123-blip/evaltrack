@@ -22,7 +22,7 @@ CSV export turns a batch of scored rows into a tracker file.
 
 ```
 pip install flask pytest
-python -m pytest -q      # 13 tests
+python -m pytest -q      # 18 tests
 python app.py
 ```
 

@@ -41,7 +41,7 @@ function draw(){document.querySelector('#ct tbody').innerHTML=crit.map((c,i)=>
 '<tr><td>'+esc(c[0])+'</td><td><input data-i="'+i+'" data-k="w" type="number" step="0.5" min="0.5" value="'+c[1]+'" style="width:80px"></td>'+
 '<td><input data-i="'+i+'" data-k="s" type="number" min="1" max="5" value="4" style="width:80px"></td></tr>').join('')}
 draw();
-document.querySelector('#ct').oninput=e=>{const i=+e.target.dataset.i,k=e.target.dataset.k;if(!isNaN(i)&&k)crit[i][k==='w'?1:0]=+e.target.value};
+document.querySelector('#ct').oninput=e=>{const i=+e.target.dataset.i,k=e.target.dataset.k;if(Number.isInteger(i)&&k==='w')crit[i][1]=+e.target.value};
 const api=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const j=await r.json();if(!r.ok)throw new Error(j.error);return j};
 const kpi=(k,v)=>'<div class="kpi"><b>'+v+'</b><span>'+k+'</span></div>';
@@ -55,8 +55,9 @@ show(kpi('Weighted score',d.weighted_score.toFixed(2))+kpi('Verdict',d.passes?'P
 document.getElementById('agree').onclick=async()=>{msg();try{
 const a=ra.value.split(',').map(x=>+x.trim()),b=rb.value.split(',').map(x=>+x.trim());
 const d=await api('/api/agreement',{rater_a:a,rater_b:b});
-show(kpi('Cohen kappa',d.cohens_kappa.toFixed(3))+kpi('Agreement',(d.percent_agreement*100).toFixed(1)+'%')+kpi('Expected',(d.expected_agreement*100).toFixed(1)+'%'),
-'<small>'+d.n+' paired ratings. Kappa above 0.6 is usually treated as substantial agreement.</small>')}catch(e){msg(e.message)}};
+const formatKappa=value=>value==null?'Undefined':value.toFixed(3);
+show(kpi("Cohen's kappa",formatKappa(d.cohens_kappa))+kpi('Linear kappa',formatKappa(d.linear_weighted_kappa))+kpi('Quadratic kappa',formatKappa(d.quadratic_weighted_kappa))+kpi('Agreement',(d.percent_agreement*100).toFixed(1)+'%')+kpi('Expected',(d.expected_agreement*100).toFixed(1)+'%'),
+'<small>'+d.n+' paired ratings. '+esc(d.note||'Weighted kappa gives partial credit for nearby ratings.')+'</small>')}catch(e){msg(e.message)}};
 document.getElementById('vary').onclick=async()=>{msg();try{
 const d=await api('/api/variations',{prompt:pr.value,n:+pn.value,seed:7});
 show(kpi('Cases',d.count),'<table><tr><th>Kind</th><th>Text</th></tr>'+d.cases.map(c=>'<tr><td>'+c.kind+'</td><td>'+esc(c.text)+'</td></tr>').join('')+'</table>')}catch(e){msg(e.message)}};
