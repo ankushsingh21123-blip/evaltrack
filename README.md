@@ -22,10 +22,12 @@ CSV export turns a batch of scored rows into a tracker file.
 
 ```
 pip install flask pytest
-python -m pytest -q      # 18 tests
+python -m pytest -q      # 24 tests
 python app.py
 ```
 
 ## Notes
 
 Standard library only for the maths (`csv`, `random`, `io`). Flask API with a single-page frontend at `/`. Synthetic demo data, no accounts, no tracking. AI-assisted project.
+
+The verdict compares the weighted result with the threshold before rounding the displayed score. The agreement report identifies each mismatched row and its rating gap. Score a response to download the criterion scores as CSV. Use synthetic inputs in the public demo.

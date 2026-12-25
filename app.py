@@ -7,7 +7,10 @@ only, no accounts. AI-assisted project.
 """
 import csv
 import io
+import math
 import random
+from fractions import Fraction
+
 from flask import Flask, Response, jsonify, request
 from page import PAGE
 
@@ -15,7 +18,10 @@ CATEGORIES = ["1", "2", "3", "4", "5"]
 
 
 def _num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    try:
+        return type(v) in (float, int) and math.isfinite(v)
+    except OverflowError:
+        return False
 
 
 def score_response(payload):
@@ -27,16 +33,22 @@ def score_response(payload):
     if not isinstance(ratings, dict):
         return None, "ratings must be an object of criterion -> score"
     clean = []
-    total_w = 0.0
+    seen = set()
+    total_w = Fraction()
+    numerator = Fraction()
     for c in criteria:
         if not isinstance(c, dict):
             return None, "each criterion must be an object"
-        name = str(c.get("name", "")).strip()
+        name = c.get("name")
+        if not isinstance(name, str):
+            return None, "criterion name must be text"
+        name = name.strip()
         w = c.get("weight", 1)
         if not name or len(name) > 40:
             return None, "criterion name is required (max 40 chars)"
-        if any(item["name"] == name for item in clean):
+        if name in seen:
             return None, "criterion names must be unique"
+        seen.add(name)
         if not _num(w) or w <= 0:
             return None, "criterion weight must be a number > 0"
         if name not in ratings:
@@ -45,16 +57,19 @@ def score_response(payload):
         if not _num(s) or not 1 <= s <= 5:
             return None, "rating for %s must be between 1 and 5" % name
         clean.append({"name": name, "weight": float(w), "score": float(s)})
-        total_w += float(w)
+        # Compare decimal input values exactly before rounding for display.
+        weight = Fraction(str(w))
+        total_w += weight
+        numerator += weight * Fraction(str(s))
     threshold = d.get("threshold", 3.5)
     if not _num(threshold) or not 1 <= threshold <= 5:
         return None, "threshold must be a number between 1 and 5"
-    weighted = sum(c["weight"] * c["score"] for c in clean) / total_w
+    weighted = numerator / total_w
     weakest = min(clean, key=lambda c: c["score"])
     return {
-        "weighted_score": round(weighted, 4),
+        "weighted_score": float(round(weighted, 4)),
         "threshold": threshold,
-        "passes": weighted >= threshold,
+        "passes": weighted >= Fraction(str(threshold)),
         "per_criterion": clean,
         "weakest_criterion": weakest["name"],
     }, None
@@ -103,7 +118,11 @@ def agreement(a, b):
     kappa = None if expected >= 1 else (observed - expected) / (1 - expected)
     linear = _weighted_kappa(a, b, CATEGORIES, "linear")
     quadratic = _weighted_kappa(a, b, CATEGORIES, "quadratic")
-    return {"n": n, "percent_agreement": round(observed, 4),
+    disagreements = [
+        {"row": i, "a": int(x), "b": int(y), "gap": abs(int(x) - int(y))}
+        for i, (x, y) in enumerate(zip(a, b), 1) if x != y
+    ]
+    return {"n": n, "disagreements": disagreements, "percent_agreement": round(observed, 4),
             "expected_agreement": round(expected, 4),
             "cohens_kappa": None if kappa is None else round(kappa, 4),
             "linear_weighted_kappa": None if linear is None else round(linear, 4),
